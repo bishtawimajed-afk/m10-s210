@@ -19,19 +19,6 @@ SERVICES = {
 
 CLASSIFIER_URL = "http://classifier_svc:8000/classify"
 
-async def call_upstream(client, name, question):
-    url = SERVICES.get(name)
-    if not url:
-        return {"name": name, "data": None, "status": "failed"}
-    
-    timeout = 10.0 if name == "rag_svc" else 5.0
-    try:
-        resp = await client.post(url, json={"question": question}, timeout=timeout)
-        resp.raise_for_status()
-        return {"name": name, "data": resp.json(), "status": "success"}
-    except Exception:
-        return {"name": name, "data": None, "status": "failed"}
-
 @app.post("/answer", response_model=AnswerResponse)
 async def answer(req: AnswerRequest):
     start_time = time.time()
@@ -44,7 +31,15 @@ async def answer(req: AnswerRequest):
         except Exception:
             raise HTTPException(status_code=500, detail="Failed to contact classifier service")
 
-        tasks = [call_upstream(client, r["service"], req.question) for r in routes]
+        tasks = [
+            call_upstream(
+                name=r["service"],
+                url=SERVICES.get(r["service"]),
+                payload={"question": req.question},
+                timeout_s=(10.0 if r["service"] == "rag_svc" else 5.0)
+            )
+            for r in routes
+        ]
         outcomes = await asyncio.gather(*tasks)
 
     results = {}
@@ -61,7 +56,6 @@ async def answer(req: AnswerRequest):
     if not responded and failed:
         raise HTTPException(status_code=503, detail="All upstream services failed")
 
-    # تسجيل الأداء والعمليات (Logging)
     latency = time.time() - start_time
     logger.info(
         f"Request: '{req.question}' | Upstreams called: {[r['service'] for r in routes]} | "
