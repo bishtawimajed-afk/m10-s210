@@ -4,8 +4,8 @@ import logging
 import time
 from fastapi import FastAPI, HTTPException
 from models import AnswerRequest, AnswerResponse
+from coordinator.upstream import call_upstream
 
-# إعداد الـ Logging للتوثيق المنظم
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
